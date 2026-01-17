@@ -1,0 +1,94 @@
+// This is your Prisma schema file,
+// learn more about it in the docs: https://pris.ly/d/prisma-schema
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+// ユーザーモデル
+model User {
+  id        String   @id @default(cuid())
+  email     String   @unique
+  name      String?
+  password  String?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  recordings Recording[]
+  flashcards Flashcard[]
+  knownWords KnownWord[]
+}
+
+// 録音データモデル
+model Recording {
+  id           String   @id @default(cuid())
+  userId       String
+  audioUrl     String?  // 音声ファイルのURL（将来対応）
+  transcript   String   // 文字起こしテキスト
+  language     String   @default("en") // 言語コード (en, ja)
+  duration     Int?     // 録音時間（秒）
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  user           User            @relation(fields: [userId], references: [id], onDelete: Cascade)
+  extractedWords ExtractedWord[]
+}
+
+// 抽出された単語モデル
+model ExtractedWord {
+  id              String   @id @default(cuid())
+  recordingId     String
+  word            String   // 単語
+  reading         String?  // 読み（日本語用）
+  partOfSpeech    String?  // 品詞
+  difficultyScore Float    // 難易度スコア (0-1)
+  frequency       Int?     // 出現頻度
+  selected        Boolean  @default(false) // カード化選択フラグ
+  createdAt       DateTime @default(now())
+
+  recording Recording @relation(fields: [recordingId], references: [id], onDelete: Cascade)
+}
+
+// フラッシュカードモデル
+model Flashcard {
+  id           String   @id @default(cuid())
+  userId       String
+  word         String   // 単語（表面）
+  reading      String?  // 読み/発音記号
+  meaning      String   // 意味（裏面）
+  example      String?  // 例文
+  partOfSpeech String?  // 品詞
+  tags         String?  // タグ（JSON配列として格納）
+  language     String   @default("en")
+  
+  // 学習状態
+  status       String   @default("new") // new, learning, mastered
+  reviewCount  Int      @default(0)     // 復習回数
+  lastReviewAt DateTime?                // 最終復習日時
+  nextReviewAt DateTime?                // 次回復習予定日時
+  
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, status])
+}
+
+// ユーザーの既知単語リスト（除外用）
+model KnownWord {
+  id        String   @id @default(cuid())
+  userId    String
+  word      String
+  language  String   @default("en")
+  createdAt DateTime @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, word, language])
+}
